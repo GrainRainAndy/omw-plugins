@@ -5,6 +5,8 @@ import TimeGrid from './TimeGrid.jsx';
 import {clampCalendarDay,stepTimelineDay,timelinePage,timelineQuery} from './src/time-grid.mjs';
 
 const service='workbench.calendar.events',version='1.0.0';
+const defaultCalendar={id:'default',name:'默认日历',color:'var(--wb-calendar-action)'};
+const calendarColors=['#2775bc','#33835d','#8854bd','#ae691f','#177d84','#b24c80','#676e9e'];
 const rowIdentity=row=>JSON.stringify([row.id,row.originalDay,row.day]);
 function describeRule({frequency,interval=1,count,until}){
   const units={daily:'天',weekly:'周',monthly:'个月',yearly:'年'};
@@ -14,7 +16,10 @@ function describeRule({frequency,interval=1,count,until}){
   if(until)return `${cadence} · 至 ${until}`;
   return cadence;
 }
-function EventRow({initialEdit,drafts,row,day,services,onEditSeries,canEditSeries,calendarId,calendars,detached,resolveDetached,close}){
+function CalendarLabel({calendar}){
+  return <small className="calendar-owner" title={calendar.name} style={{'--calendar-color':calendar.color}}>{calendar.name}</small>;
+}
+function EventRow({initialEdit,drafts,row,day,services,onEditSeries,canEditSeries,calendar,calendars,detached,resolveDetached,close}){
   const [edit,setEdit]=useState(initialEdit??null),[pending,setPending]=useState(false),[error,setError]=useState('');
   const [menu,setMenu]=useState(null),[showReminder,setShowReminder]=useState(false);
   const draftKey=useRef(Symbol());
@@ -25,13 +30,13 @@ function EventRow({initialEdit,drafts,row,day,services,onEditSeries,canEditSerie
     return ()=>drafts.current.delete(key);
   },[drafts,edit,initialEdit,pending,row,detached,resolveDetached]);
   function dismiss(){setEdit(null);setError('');close?.();}
-  const destinations=calendars.filter(calendar=>calendar.id!==calendarId);
+  const destinations=calendars.filter(calendar=>calendar.id!==row.calendarId);
   function openMenu(e){
     if(pending||e.target.closest('input,select,textarea'))return;
     setMenu(menuPosition(e));
   }
   function actionButton(actions){
-    if(destinations.length)actions.push([row.rule?'移动整组到日历':'移动到日历',()=>setEdit({targetCalendar:destinations[0].id,sourceCalendar:calendarId})]);
+    if(destinations.length)actions.push([row.rule?'移动整组到日历':'移动到日历',()=>setEdit({targetCalendar:destinations[0].id,sourceCalendar:row.calendarId})]);
     return <><button className="calendar-actions-toggle" aria-haspopup="menu" aria-label={row.title+'的操作'} disabled={pending} onClick={openMenu}>···</button>
       {menu&&<ActionMenu label={row.title} position={menu} actions={actions} close={()=>setMenu(null)}/>}</>;
   }
@@ -97,7 +102,7 @@ function EventRow({initialEdit,drafts,row,day,services,onEditSeries,canEditSerie
       </select></label>;
   if(row.timing&&!row.rule&&!edit?.deleting){
     const {start,time,end,endTime,timeZone}=row.timing;
-    return <li onContextMenu={openMenu}><strong>{row.title}</strong><div>{start} {time} – {start!==end&&end+' '}{endTime}</div><small>{timeZone}</small>
+    return <li onContextMenu={openMenu}><strong>{row.title}</strong><div>{start} {time} – {start!==end&&end+' '}{endTime}</div><small>{timeZone}</small> <CalendarLabel calendar={calendar}/>
       {actionButton([['编辑',()=>setEdit({...row.timing,title:row.title,original:row.title,expectedTiming:JSON.stringify(row.timing)})],
         ['设置提醒',()=>setShowReminder(true)],['删除',()=>setEdit({deleting:true,original:row.title,start,timing:JSON.stringify(row.timing)})]])}
       {showReminder&&reminderControl}{error&&<p role="alert">{error}</p>}</li>;
@@ -126,7 +131,7 @@ function EventRow({initialEdit,drafts,row,day,services,onEditSeries,canEditSerie
     return <li onContextMenu={openMenu} className="calendar-event-row calendar-series">
       <span>{row.title}</span>{(actions.length>0||destinations.length>0)&&actionButton(actions)}
       <small>{row.timing&&(row.timing.start===row.timing.end?'':row.timing.start+' ')+row.timing.time+' – '+(row.timing.start===row.timing.end?'':row.timing.end+' ')+row.timing.endTime+' · '}{describeRule(row.rule)}{row.originalDay!==occurrenceStart&&' · 原定 '+row.originalDay}</small>
-      {showReminder&&reminderControl}
+      <CalendarLabel calendar={calendar}/>{showReminder&&reminderControl}
     </li>;
   }
   return <li>{edit?.deleting?<div className="calendar-delete">
@@ -140,7 +145,7 @@ function EventRow({initialEdit,drafts,row,day,services,onEditSeries,canEditSerie
     <button type="button" disabled={pending} onClick={dismiss}>取消</button>
   </form>:<div className="calendar-event-row" onContextMenu={openMenu}><span>{row.title}</span>{actionButton([
     ['编辑',()=>setEdit({original:row.title,title:row.title,day})],['删除',()=>setEdit({original:row.title,deleting:true})]
-  ])}</div>}
+  ])}<CalendarLabel calendar={calendar}/></div>}
   {error&&<p role="alert">{error}</p>}</li>;
 }
 function WeekNavigator({day,disabled,selectDay,counts}){
@@ -246,12 +251,15 @@ export default function Agenda({services,state,updateState,registerController,na
     try{day=Temporal.PlainDate.from(state.day).toString();}catch{/* Keep today for an invalid saved date. */}
   }
   if(panTarget)day=panTarget.day;
-  const calendarId=state.calendarId??'default';
   const [calendars,setCalendars]=useState([]);
   const [newCalendar,setNewCalendar]=useState(null);
-  const calendarRequest=useRef(null);
+  const [calendarError,setCalendarError]=useState('');
+  const [calendarPanelOpen,setCalendarPanelOpen]=useState(false);
+  const calendarRequest=useRef(null),calendarAdd=useRef(null),calendarSummary=useRef(null),restoreCalendarFocus=useRef(false);
+  const hiddenCalendars=React.useMemo(()=>new Set(Array.isArray(state.hiddenCalendarIds)?state.hiddenCalendarIds:[]),[state.hiddenCalendarIds]);
+  const calendarById=React.useMemo(()=>new Map(calendars.map(calendar=>[calendar.id,calendar])),[calendars]);
   const changing=useRef(false),preserveScroll=useRef(null);
-  function navigateTo(patch,errorMessage,{keepScroll}={}){
+  function navigateTo(patch,errorMessage,{keepScroll,report=setError}={}){
     if(changing.current)return false;
     let started=false;
     navigateView(async()=>{
@@ -260,26 +268,50 @@ export default function Agenda({services,state,updateState,registerController,na
       setChangingDay(true);
       try{
         await updateState({...state,...patch});
-        setError('');
+        report('');
       }catch{
-        preserveScroll.current=null;setError(errorMessage);
+        preserveScroll.current=null;report(errorMessage);
       }finally{changing.current=false;setChangingDay(false);}
     });
     return started;
   }
-  function selectCalendar(id){
-    if(id!==calendarId)navigateTo({calendarId:id},'切换日历未保存，请重试。');
+  function setCalendarVisibility(ids,trigger){
+    if(saving||series)return;
+    navigateTo({hiddenCalendarIds:ids},'日历显示设置未保存，请重试。',{report:message=>{
+      setCalendarError(message);
+      if(!message&&trigger&&(document.activeElement===trigger||!trigger.isConnected&&document.activeElement===document.body)){
+        calendarSummary.current?.focus({preventScroll:true});
+      }
+    }});
   }
-  async function createCalendar(){
+  function toggleCalendar(id,visible){
+    const ids=new Set(hiddenCalendars);
+    if(visible)ids.delete(id);
+    else ids.add(id);
+    setCalendarVisibility([...ids]);
+  }
+  function closeCalendarForm(){
+    restoreCalendarFocus.current=true;
+    setNewCalendar(null);
+    setCalendarError('');
+  }
+  React.useLayoutEffect(()=>{
+    if(newCalendar===null&&restoreCalendarFocus.current){
+      restoreCalendarFocus.current=false;
+      calendarAdd.current?.focus({preventScroll:true});
+    }
+  },[newCalendar]);
+  async function createCalendar(event){
+    event.preventDefault();
     const name=newCalendar.trim();
-    if(!name||saving)return;
+    if(!name||saving||changing.current)return;
     if(calendarRequest.current?.name!==name)calendarRequest.current={name,id:crypto.randomUUID()};
     setSaving(true);
     try{
-      const id=await services.call(service,version,'createCalendar',[calendarRequest.current.id,name]);
-      await updateState({...state,calendarId:id});
-      setNewCalendar(null);calendarRequest.current=null;setError('');
-    }catch{setError('新建或切换日历未确认，请重试。');}
+      await services.call(service,version,'createCalendar',[calendarRequest.current.id,name]);
+      calendarRequest.current=null;
+      closeCalendarForm();
+    }catch{setCalendarError('新建日历未确认，请重试。');}
     finally{setSaving(false);}
   }
   const [changingDay,setChangingDay]=useState(false);
@@ -350,11 +382,14 @@ export default function Agenda({services,state,updateState,registerController,na
   }
   const [rangeResult,setRangeResult]=useState(null),[title,setTitle]=useState('');
   const viewport=page?.dates;
-  const rangeRows=rangeResult?.calendarId===calendarId&&(
+  const loadedRows=rangeResult&&(
     rangeResult.first===first&&rangeResult.last===last||
     viewport&&rangeResult.first<=clampCalendarDay(Temporal.PlainDate.from(viewport[0]).subtract({days:2}))&&
        rangeResult.last>=clampCalendarDay(Temporal.PlainDate.from(viewport.at(-1)).add({days:2}))
   )?rangeResult.rows:null;
+  const rangeRows=React.useMemo(()=>hiddenCalendars.size&&loadedRows
+    ?loadedRows.filter(row=>!hiddenCalendars.has(row.calendarId)):loadedRows,[loadedRows,hiddenCalendars]);
+  const allCalendarsHidden=calendars.length>0&&calendars.every(calendar=>hiddenCalendars.has(calendar.id));
   const rows=rangeRows?.filter(row=>row.day===day);
   const counts=new Map();
   for(const row of rangeRows??[])counts.set(row.day,(counts.get(row.day)??0)+1);
@@ -363,7 +398,7 @@ export default function Agenda({services,state,updateState,registerController,na
   const retryRead=useRef(null);
   const [readStatus,setReadStatus]=useState('ready');
   api.current=services;
-  const rangeKey=JSON.stringify([first,last,calendarId]);
+  const rangeKey=JSON.stringify([first,last]);
   const currentRange=useRef(rangeKey);
   currentRange.current=rangeKey;
   useEffect(()=>{
@@ -371,17 +406,37 @@ export default function Agenda({services,state,updateState,registerController,na
     setReadStatus('ready');
     async function read(){
       const current=++ticket;
+      const active=()=>current===ticket&&currentRange.current===rangeKey;
+      async function readRows(){
+        const rows=[];
+        let next=0;
+        do{
+          const page=JSON.parse(await api.current.call(service,version,'listRangeWithCalendars',[first,last,String(next)]));
+          if(!active())return;
+          for(const row of page.rows)rows.push(row);
+          next=page.next;
+        }while(next!==null);
+        return rows;
+      }
       try{
-        const [values,names]=await Promise.all([api.current.call(service,version,'listRange',[first,last,calendarId]),api.current.call(service,version,'listCalendars','')]);
-        if(current===ticket&&currentRange.current===rangeKey){setCalendars(names.map(value=>JSON.parse(value)));setRangeResult({first,last,calendarId,rows:values.map(value=>JSON.parse(value))});setReadStatus('ready');}
-      }catch{if(current===ticket&&currentRange.current===rangeKey)setReadStatus('failed');}
+        const [rows,names]=await Promise.all([readRows(),api.current.call(service,version,'listCalendars','')]);
+        if(active()){
+          let colorIndex=0;
+          setCalendars(names.map(value=>{
+            const calendar=JSON.parse(value);
+            return {...calendar,color:calendar.id===defaultCalendar.id?defaultCalendar.color:calendarColors[colorIndex++%calendarColors.length]};
+          }));
+          setRangeResult({first,last,rows});
+          setReadStatus('ready');
+        }
+      }catch{if(active())setReadStatus('failed');}
     }
 
     retryRead.current=read;
     const stop=api.current.watch(service,version,read);
     read();
     return ()=>{ticket++;retryRead.current=null;stop();};
-  },[first,last,calendarId]);
+  },[first,last]);
   const [frequency,setFrequency]=useState('');
   const [timed,setTimed]=useState(false);
   const [fromTime,setFromTime]=useState('09:00'),[toTime,setToTime]=useState('10:00'),[untilDay,setUntilDay]=useState('');
@@ -392,7 +447,7 @@ export default function Agenda({services,state,updateState,registerController,na
   const [draftCalendar,setDraftCalendar]=useState('');
   const addTrigger=useRef(null);
   const composerDirty=!!(title||series||frequency||composer&&
-    (start!==day||draftCalendar!==calendarId||!timed||fromTime!=='09:00'||toTime!=='10:00'||untilDay));
+    (start!==day||draftCalendar!==defaultCalendar.id||!timed||fromTime!=='09:00'||toTime!=='10:00'||untilDay));
   const timeZone=series?.seriesTiming?.timeZone??zone;
   const eventStart=start;
   const titleField=useRef(null);
@@ -411,13 +466,13 @@ export default function Agenda({services,state,updateState,registerController,na
     },
     saveDraft:()=>create(),
     discardDraft(){
-      clearForm();setNewCalendar(null);request.current=null;
+      clearForm();setNewCalendar(null);setCalendarError('');request.current=null;
       for(const row of rowDrafts.current.values())row.discard();
     }
   }));
   function editSeries(row){
     addTrigger.current=null;
-    setDraftCalendar(calendarId);
+    setDraftCalendar(row.calendarId);
     if(row.seriesTiming){setTimed(true);setFromTime(row.seriesTiming.time);setToTime(row.seriesTiming.endTime);setUntilDay(row.seriesTiming.end);}
     setSeries(row);setStart(row.start);setTitle(row.title);
     setFrequency(row.rule.frequency);setIntervalValue(String(row.rule.interval));
@@ -466,7 +521,7 @@ export default function Agenda({services,state,updateState,registerController,na
   }
   function renderEvent(row,options){
     return <EventRow key={rowIdentity(row)} row={row} day={row.day} drafts={rowDrafts}
-      calendars={calendars} calendarId={calendarId} detached={retained.includes(row)} resolveDetached={resolveDetached}
+      calendars={calendars} calendar={calendarById.get(row.calendarId)??defaultCalendar} detached={retained.includes(row)} resolveDetached={resolveDetached}
       services={services} onEditSeries={editSeries} canEditSeries={!composer&&!saving&&!changingDay} {...options}/>;
   }
   function eventList(events){return <ul>{events.map(row=>renderEvent(row))}</ul>;}
@@ -477,7 +532,18 @@ export default function Agenda({services,state,updateState,registerController,na
   return <div className={timeline?'calendar-agenda calendar-timeline':'calendar-agenda'}>
     {readStatus!=='ready'&&<div className="plugin-read-error" role="alert"><span>日程读取失败。</span>
       <button disabled={readStatus==='retrying'} onClick={()=>{setReadStatus('retrying');retryRead.current?.();}}>{readStatus==='retrying'?'正在重试…':'重新读取'}</button></div>}
-    <header className="calendar-heading"><details className="calendar-controls"><summary aria-label="日历与视图" title="日历与视图"><div className="calendar-heading-date">
+    <header className="calendar-heading"><details className="calendar-controls"
+      onToggle={event=>setCalendarPanelOpen(event.currentTarget.open)} onKeyDown={event=>{
+      if(event.key!=='Escape'||!event.currentTarget.open)return;
+      event.preventDefault();
+      event.stopPropagation();
+      if(saving||changingDay)return;
+      if(newCalendar!==null)closeCalendarForm();
+      else{
+        event.currentTarget.open=false;
+        event.currentTarget.querySelector('summary').focus();
+      }
+    }}><summary ref={calendarSummary} aria-label="日历与视图" title="日历与视图"><div className="calendar-heading-date">
       <p>{headingDay.year}年{headingDay.month}月</p><h2>{headingDay.day}日 <span>星期{'一二三四五六日'[headingDay.dayOfWeek-1]}</span></h2>
     </div><ViewIcon kind="down"/></summary>
     <div className="calendar-controls-panel">
@@ -491,14 +557,29 @@ export default function Agenda({services,state,updateState,registerController,na
     <div className="calendar-date-tools">
       <label>日期<input type="date" value={day} disabled={saving||changingDay||!!series} onChange={e=>selectDay(e.target.value)}/></label>
     </div></div>
-    <div>
-    <div className="calendar-picker"><select aria-label="当前日历" value={calendarId} disabled={saving||changingDay||!!series} onChange={e=>selectCalendar(e.target.value)}>
-      {calendars.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}
-    </select><button type="button" aria-label="新建日历" disabled={saving||changingDay||!!series} onClick={()=>navigateView(()=>setNewCalendar(''))}>新建日历</button>
-    {newCalendar!==null&&<div><input aria-label="日历名称" placeholder="日历名称" autoFocus maxLength={80} disabled={saving} value={newCalendar} onChange={e=>setNewCalendar(e.target.value)}/>
-      <button disabled={saving||!newCalendar.trim()} onClick={createCalendar}>创建日历</button><button disabled={saving} onClick={()=>setNewCalendar(null)}>取消</button></div>}
-    </div>
-    </div>
+    <section className="calendar-picker" aria-label="显示的日历">
+      <div className="calendar-picker-heading">
+        <strong>显示的日历</strong>
+        {calendars.some(calendar=>hiddenCalendars.has(calendar.id))&&
+          <button type="button" aria-disabled={saving||changingDay||!!series} onClick={event=>setCalendarVisibility([],event.currentTarget)}>显示全部</button>}
+        <button ref={calendarAdd} type="button" aria-label="新建日历" aria-expanded={newCalendar!==null}
+          disabled={saving||changingDay||!!series||newCalendar!==null} onClick={()=>navigateView(()=>{
+            setCalendarError('');setNewCalendar('');
+          })}>新建日历</button>
+      </div>
+      <div className="calendar-picker-list">
+        {calendars.map(calendar=><label key={calendar.id} title={calendar.name} style={{'--calendar-color':calendar.color}}>
+          <input type="checkbox" checked={!hiddenCalendars.has(calendar.id)} aria-disabled={saving||changingDay||!!series}
+            onChange={event=>toggleCalendar(calendar.id,event.target.checked)}/><span>{calendar.name}</span>
+        </label>)}
+      </div>
+      {newCalendar!==null&&<form onSubmit={createCalendar}>
+        <input aria-label="日历名称" placeholder="日历名称" autoFocus required maxLength={80} disabled={saving} value={newCalendar} onChange={event=>setNewCalendar(event.target.value)}/>
+        <button type="submit" disabled={saving||!newCalendar.trim()}>创建日历</button>
+        <button type="button" disabled={saving} onClick={closeCalendarForm}>取消</button>
+      </form>}
+      {calendarPanelOpen&&calendarError&&<p role="alert">{calendarError}</p>}
+    </section>
     </div></details>
     <div className="calendar-page-tools"><div className="calendar-navigation">
       {page&&<button type="button" aria-label={'向前'+visibleDays+'天'} disabled={saving||changingDay||!page.previous}
@@ -512,12 +593,15 @@ export default function Agenda({services,state,updateState,registerController,na
           const trigger=event.currentTarget;
           navigateView(()=>{
             addTrigger.current=trigger;
-            setError('');setStart(day);setDraftCalendar(calendarId);setTimed(true);setComposer(true);
+            setError('');setStart(day);setDraftCalendar(defaultCalendar.id);setTimed(true);setComposer(true);
           });
         }}/>
     </div></header>
+    {!calendarPanelOpen&&calendarError&&<p role="alert">{calendarError}</p>}
     {monthMode?<MonthNavigator selected={selected} counts={counts} disabled={saving||changingDay||!!series} selectDay={selectDay}/>:timeline?null:<WeekNavigator day={day} counts={counts} disabled={saving||changingDay||!!series} selectDay={selectDay}/>}
-    {timeline&&<TimeGrid timelineStart={timelineStart} count={visibleDays} onCount={setVisibleDays} day={day} calendarId={calendarId} rows={rangeRows} today={today} zone={zone} onPage={panPageTo} preserveScroll={preserveScroll}
+    {allCalendarsHidden&&<p role="status" className="calendar-hidden-status">所有日历均已隐藏。 <button type="button"
+      aria-disabled={saving||changingDay||!!series} onClick={event=>setCalendarVisibility([],event.currentTarget)}>显示全部</button></p>}
+    {timeline&&<TimeGrid timelineStart={timelineStart} count={visibleDays} onCount={setVisibleDays} day={day} calendarById={calendarById} rows={rangeRows} today={today} zone={zone} onPage={panPageTo} preserveScroll={preserveScroll}
       disabled={saving||changingDay||composer||!!gridEvent} panDisabled={saving||(changingDay&&!panWrite.current)||composer||!!gridEvent} onDay={selectDay} onEvent={openGridEvent} onEventMenu={(e,row)=>{
       const actions=[['查看日程',()=>openGridEvent(row)]];
       if(!row.rule)actions.push(['编辑',()=>openGridEvent(row)]);
@@ -525,6 +609,7 @@ export default function Agenda({services,state,updateState,registerController,na
     }}/>}
     {gridEvent&&<RecordDialog title="日程详情" onCancel={()=>navigateView(()=>setGridEvent(null))}>
       {!currentGridEvent&&<p role="status">此日程已发生变化。关闭详情后可查看最新日程。</p>}
+      {gridEvent.initialEdit&&<CalendarLabel calendar={calendarById.get((currentGridEvent??gridEvent.row).calendarId)??defaultCalendar}/>}
       <ul>{renderEvent(currentGridEvent??gridEvent.row,{initialEdit:gridEvent.initialEdit,detached:!currentGridEvent,
         close:()=>setGridEvent(null),onEditSeries:row=>{setGridEvent(null);editSeries(row);}})}</ul>
     </RecordDialog>}
@@ -536,10 +621,11 @@ export default function Agenda({services,state,updateState,registerController,na
         {!series&&<label className="calendar-compose-calendar">
           <span><ViewIcon kind="calendar"/>日历</span>
           <select aria-label="保存到日历" value={draftCalendar} disabled={saving} onChange={event=>setDraftCalendar(event.target.value)}>
-            {!calendars.some(item=>item.id===draftCalendar)&&<option value={draftCalendar}>当前日历</option>}
+            {!calendarById.has(defaultCalendar.id)&&<option value={defaultCalendar.id}>{defaultCalendar.name}</option>}
             {calendars.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}
           </select>
         </label>}
+        {!series&&hiddenCalendars.has(draftCalendar)&&<small className="calendar-compose-zone">此日历在当前窗格中已隐藏。</small>}
         <section className="calendar-compose-section" aria-label="时间安排">
           <div className="calendar-compose-section-heading">
             <span><ViewIcon kind="clock"/>时间</span>
@@ -592,7 +678,7 @@ export default function Agenda({services,state,updateState,registerController,na
       </form>
     </CalendarComposer>}
     {!timeline&&retained.length>0&&<p role="status">正在编辑的日程已离开当前视图。草稿已保留，取消后可查看最新状态。</p>}
-    {!timeline&&(weekOverview?<section aria-label="本周日程" className="calendar-week-list">
+    {!timeline&&!allCalendarsHidden&&(weekOverview?<section aria-label="本周日程" className="calendar-week-list">
       {agendaDays.map(date=><section key={date}>
         <h4>{date} · 星期{'一二三四五六日'[Temporal.PlainDate.from(date).dayOfWeek-1]}</h4>
         {eventList(agendaRows.filter(row=>row.day===date))}

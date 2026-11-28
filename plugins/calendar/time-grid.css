@@ -9,9 +9,9 @@
 .cal-allday{min-height:27px;padding-block:3px;border-bottom:1px solid var(--wb-line)}
 .cal-allday>small{padding:3px 7px 0 0;text-align:right;color:var(--wb-tertiary);font-size:9px}
 .cal-allday .cal-page>div{display:grid;align-content:start;gap:2px;min-width:0}
-.cal-allday button,.cal-day-track button{--event:var(--wb-calendar-action);
-  color:color-mix(in srgb,var(--event) 70%,var(--wb-text));background:color-mix(in srgb,var(--event) 15%,var(--wb-surface));text-align:start}
-.cal-allday button{margin:0 3px;padding:2px 6px;border-radius:4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:10px}
+.cal-allday button,.cal-day-track button{--event:var(--calendar-color,var(--wb-calendar-action));
+  color:var(--wb-text);background:color-mix(in srgb,var(--event) 15%,var(--wb-surface));text-align:start}
+.cal-allday button{margin:0 3px;padding:2px 6px;border-inline-start:3px solid var(--event);border-radius:4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:10px}
 .cal-hours-scroll{flex:1 0 calc(3 * var(--hour));min-height:calc(3 * var(--hour));overflow:auto;overscroll-behavior:contain;scrollbar-width:none;contain:size}
 .cal-hours{height:calc(24 * var(--hour))}
 .cal-ticks small{display:block;height:var(--hour);padding-inline-end:8px;text-align:right;
@@ -44,6 +44,7 @@
 .cal-short-events summary{cursor:pointer;font-size:12px;color:var(--wb-muted);padding:4px}
 .cal-short-events button{width:100%;display:flex;align-items:baseline;gap:8px;padding:4px 8px;text-align:start}
 .cal-short-events button:is(:hover,:focus-visible){background:var(--wb-subtle)}
+.cal-short-events button::before{content:"";flex:none;width:7px;height:7px;border-radius:50%;background:var(--calendar-color,var(--wb-calendar-action))}
 .cal-short-events time{flex:none;font-size:12px;color:var(--wb-muted)}
 .cal-short-events span{min-width:0;overflow-wrap:anywhere}
 @media(prefers-reduced-motion:reduce){.cal-day-track button{transition:none}}

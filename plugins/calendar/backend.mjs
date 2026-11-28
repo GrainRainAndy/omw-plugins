@@ -23,7 +23,7 @@ function readRule(encoded,day){
 }
 
 let db;
-function listRange(start,end,includeDay,calendarId=null){
+function listRange(start,end,includeDay,calendarId=null,includeCalendar=false){
   validateDay(start);
   validateDay(end);
   const first=Temporal.PlainDate.from(start);
@@ -31,11 +31,13 @@ function listRange(start,end,includeDay,calendarId=null){
   if(days<1||days>42)throw Error('查询区间须为 1 至 42 天');
   const dates=Array.from({length:days},(_,index)=>first.add({days:index}).toString());
   const byDate=new Map(dates.map(date=>[date,[]]));
-  const events=db.prepare(`SELECT e.id,title,day,recurrence,timing,r.minutes_before FROM events e LEFT JOIN reminders r ON r.event_id=e.id LEFT JOIN event_calendars c ON c.event_id=e.id
+  const events=db.prepare(`SELECT e.id,title,day,recurrence,timing,r.minutes_before,coalesce(c.calendar_id,'default') AS calendar_id
+    FROM events e LEFT JOIN reminders r ON r.event_id=e.id LEFT JOIN event_calendars c ON c.event_id=e.id
     WHERE (? IS NULL OR coalesce(c.calendar_id,'default')=?) AND
     (day BETWEEN ? AND ? OR recurrence IS NOT NULL OR (timing IS NOT NULL AND day<=? AND last_day>=?)) ORDER BY e.rowid`).all(calendarId,calendarId,start,end,end,start);
   for(const event of events){
     const base={id:event.id,title:event.title};
+    if(includeCalendar)base.calendarId=event.calendar_id;
     if(event.timing){
       const timing=JSON.parse(event.timing);
       if(event.recurrence){
@@ -72,6 +74,27 @@ function listRange(start,end,includeDay,calendarId=null){
     }
   }
   return dates.flatMap(day=>byDate.get(day).sort(compareScheduleRows).map(row=>JSON.stringify(includeDay?{day,...row}:row)));
+}
+
+function listRangeWithCalendars(input){
+  if(!Array.isArray(input)||![2,3].includes(input.length))throw Error('日期区间无效');
+  const [start,end,cursor='0']=input;
+  const offset=Number(cursor);
+  if(typeof cursor!=='string'||!/^(0|[1-9][0-9]*)$/.test(cursor)||!Number.isSafeInteger(offset))throw Error('日期区间无效');
+  const rows=listRange(start,end,true,null,true);
+  const page=[];
+  let bytes=0,index=offset;
+  // The host accepts up to 64 KiB per service string. Leave room for the page envelope.
+  for(;index<rows.length;index++){
+    const row=rows[index],size=Buffer.byteLength(row)+(page.length?1:0);
+    if(bytes+size>65536-64){
+      if(!page.length)throw Error('单条日程超出可传输大小');
+      break;
+    }
+    page.push(row);
+    bytes+=size;
+  }
+  return '{"rows":['+page.join(',')+'],"next":'+(index<rows.length?index:'null')+'}';
 }
 
 let scheduler;
@@ -153,6 +176,7 @@ export function call(service,method,input,{dataDirectory}){
     return id;
   }
   if(method==='listDay')return listRange(input,input,false);
+  if(method==='listRangeWithCalendars')return listRangeWithCalendars(input);
   if(method==='listRange'){
     if(!Array.isArray(input)||![2,3].includes(input.length))throw Error('日期区间无效');
     return listRange(input[0],input[1],true,input[2]);

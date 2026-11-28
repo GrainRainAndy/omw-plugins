@@ -57,6 +57,68 @@ test('timed occurrences resolve gaps, overlaps and fixed-season zones consistent
   assert.throws(()=>first('2026-03-08','09:00','Invalid/Place'));
 });
 
+test('combined range identifies the owning calendar for historical events and repeated occurrences', async () => {
+  const {mkdtemp,rm}=await import('node:fs/promises');
+  const {join}=await import('node:path');
+  const {tmpdir}=await import('node:os');
+  const backend=await import('../../plugins/calendar/backend.mjs');
+  const dataDirectory=await mkdtemp(join(tmpdir(),'calendar-combined-'));
+  const call=(method,input)=>backend.call('workbench.calendar.events',method,input,{dataDirectory});
+  const day='2031-05-05',next='2031-05-06';
+  const work=crypto.randomUUID(),personalEvent=crypto.randomUUID(),workEvent=crypto.randomUUID();
+  try{
+    call('createAllDay',[personalEvent,day,'体检']);
+    call('createCalendar',[work,'工作']);
+    call('createInCalendar',[work,'createTimedSeries',workEvent,day,'值班','23:30',next,'01:00','Asia/Shanghai',JSON.stringify({frequency:'daily',count:1})]);
+    const owners=()=>JSON.parse(call('listRangeWithCalendars',[day,next])).rows
+      .map(({day,title,calendarId})=>[day,title,calendarId]);
+    assert.deepEqual(owners(),[[day,'体检','default'],[day,'值班',work],[next,'值班',work]]);
+    call('moveToCalendar',[workEvent,work,'default']);
+    backend.dispose();
+    assert.deepEqual(owners(),[[day,'体检','default'],[day,'值班','default'],[next,'值班','default']]);
+    assert.deepEqual(JSON.parse(call('listRange',[day,day,'default'])[0]),{day,id:personalEvent,title:'体检'});
+    assert.throws(()=>call('listRangeWithCalendars',[day,next,work]),/日期区间无效/);
+  }finally{
+    backend.dispose();
+    await rm(dataDirectory,{recursive:true,force:true});
+  }
+});
+
+test('combined range pages dense multibyte schedules without losing or duplicating rows', async () => {
+  const {mkdtemp,rm}=await import('node:fs/promises');
+  const {join}=await import('node:path');
+  const {tmpdir}=await import('node:os');
+  const backend=await import('../../plugins/calendar/backend.mjs');
+  const dataDirectory=await mkdtemp(join(tmpdir(),'calendar-paged-'));
+  const call=(method,input)=>backend.call('workbench.calendar.events',method,input,{dataDirectory});
+  const day='2031-05-05',work=crypto.randomUUID(),expected=[];
+  try{
+    call('createCalendar',[work,'工作']);
+    for(let index=0;index<300;index++){
+      const id=crypto.randomUUID(),calendarId=index%2?work:'default',title='议程🌿'.repeat(36)+index;
+      call('createInCalendar',[calendarId,'createAllDay',id,day,title]);
+      expected.push({day,id,title,calendarId});
+    }
+    const rows=[];
+    let next=0,pages=0;
+    do{
+      const result=call('listRangeWithCalendars',[day,day,String(next)]);
+      assert.equal(typeof result,'string');
+      assert.ok(Buffer.byteLength(result)<=65536);
+      const page=JSON.parse(result);
+      rows.push(...page.rows);
+      assert.ok(page.next===null||page.next>next);
+      next=page.next;
+      pages++;
+    }while(next!==null);
+    assert.ok(pages>1);
+    assert.deepEqual(rows,expected);
+  }finally{
+    backend.dispose();
+    await rm(dataDirectory,{recursive:true,force:true});
+  }
+});
+
 test('all-day event survives a closed backend and a repeated write', async () => {
   const {mkdtemp,rm}=await import('node:fs/promises');
   const {join}=await import('node:path');
