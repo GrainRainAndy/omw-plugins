@@ -1,0 +1,61 @@
+.thu-campus .wb-record-dialog[open]:has(.thu-upload-panel) {
+  display: flex;
+  flex-direction: column;
+  width: min(620px, calc(100cqw - 32px), calc(100vw - 24px));
+  max-height: min(var(--thu-upload-height, 620px), calc(100dvh - 24px));
+  min-width: 0;
+  overflow: hidden;
+}
+.thu-upload-panel { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
+.thu-upload-body { padding: 2px 0 12px; overflow: auto; overscroll-behavior: contain; }
+.thu-upload-body p { overflow-wrap: anywhere; }
+.thu-upload-assignment { font-size: 15px; font-weight: 650; margin: 0; }
+.thu-upload-label { display: block; font-weight: 600; margin: 12px 0 4px; }
+.thu-upload-body textarea {
+  display: block;
+  width: 100%;
+  padding: 8px;
+  min-height: 84px;
+  max-height: 220px;
+  resize: vertical;
+  border: 1px solid var(--wb-line);
+  border-radius: 8px;
+  background: var(--wb-surface);
+  color: var(--wb-text);
+  font: inherit;
+}
+.thu-upload-file { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; }
+.thu-upload-file > div { flex-basis: 100%; }
+.thu-upload-preview {
+  min-height: 44px;
+  padding: 8px;
+  border: 1px solid var(--wb-line);
+  border-radius: 8px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.thu-upload-filename { overflow-wrap: anywhere; }
+.thu-upload-error { color: var(--wb-error); }
+.thu-upload-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--wb-line);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .thu-campus .wb-record-dialog[open]:has(.thu-upload-panel[data-pointer]) {
+    animation: thu-upload-in var(--wb-motion-dialog, 220ms) var(--wb-ease-out, cubic-bezier(.23, 1, .32, 1));
+  }
+  .thu-campus .wb-record-dialog[open]:has(.thu-upload-panel[data-closing]) {
+    animation: thu-upload-out 160ms var(--wb-ease-out, cubic-bezier(.23, 1, .32, 1)) both;
+    pointer-events: none;
+  }
+  @keyframes thu-upload-in { from { opacity: 0; transform: scale(.97); } to { opacity: 1; transform: scale(1); } }
+  @keyframes thu-upload-out { from { opacity: 1; transform: scale(1); } to { opacity: 0; transform: scale(.97); } }
+}
+@media (prefers-reduced-motion: reduce) {
+  .thu-campus .wb-record-dialog[open]:has(.thu-upload-panel[data-pointer]) { animation: thu-upload-fade 120ms ease-out; }
+  @keyframes thu-upload-fade { from { opacity: 0; } to { opacity: 1; } }
+}
