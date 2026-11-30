@@ -4,45 +4,145 @@
   width: min(620px, calc(100cqw - 32px), calc(100vw - 24px));
   max-height: min(var(--thu-upload-height, 620px), calc(100dvh - 24px));
   min-width: 0;
+  padding: 24px;
+  border-radius: 16px;
   overflow: hidden;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.thu-campus .wb-record-dialog[open]:has(.thu-upload-panel) > h2 {
+  flex: none;
+  margin-block: 0 12px;
+  font-size: 21px;
+}
+.thu-campus .wb-record-dialog[open]:has(.thu-upload-panel)::backdrop {
+  background: rgb(16 24 39 / 33%);
+  backdrop-filter: none;
 }
 .thu-upload-panel { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
-.thu-upload-body { padding: 2px 0 12px; overflow: auto; overscroll-behavior: contain; }
+.thu-upload-body {
+  min-height: 0;
+  padding: 0 3px 0 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
 .thu-upload-body p { overflow-wrap: anywhere; }
-.thu-upload-assignment { font-size: 15px; font-weight: 650; margin: 0; }
-.thu-upload-label { display: block; font-weight: 600; margin: 12px 0 4px; }
+.thu-upload-context {
+  padding-bottom: 12px;
+  margin-bottom: 16px;
+  border-bottom: 1px solid var(--wb-line);
+  overflow-wrap: anywhere;
+}
+.thu-upload-context > strong { font-size: 15px; font-weight: 650; }
+.thu-campus .thu-upload-context > p {
+  margin-top: 6px;
+  color: var(--wb-muted);
+  font-size: 13px;
+  line-height: 1.6;
+}
+.thu-upload-field { display: grid; min-width: 0; gap: 8px; margin-top: 14px; }
+.thu-upload-panel .thu-upload-label { font-size: 13px; font-weight: 600; }
 .thu-upload-body textarea {
   display: block;
   width: 100%;
-  padding: 8px;
-  min-height: 84px;
-  max-height: 220px;
+  height: 132px;
+  min-height: 132px;
+  max-height: 240px;
+  padding: 12px;
   resize: vertical;
   border: 1px solid var(--wb-line);
-  border-radius: 8px;
-  background: var(--wb-surface);
+  border-radius: 9px;
+  background: var(--wb-sidebar);
   color: var(--wb-text);
-  font: inherit;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1.7;
 }
-.thu-upload-file { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; }
-.thu-upload-file > div { flex-basis: 100%; }
+.thu-upload-body textarea:focus-visible {
+  outline: 2px solid var(--wb-accent-text);
+  outline-offset: -2px;
+}
+.thu-upload-file { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
+.thu-upload-file-selected {
+  padding: 12px;
+  border: 1px solid var(--wb-line);
+  border-radius: 9px;
+}
+.thu-campus .thu-upload-file button:is(.thu-outline,.thu-link) {
+  min-height: 34px;
+  padding: 6px 12px;
+  color: var(--wb-accent-text);
+  font-size: 13px;
+}
+.thu-upload-filename {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+}
+.thu-upload-file-selected .thu-upload-filename { flex: 1 1 130px; }
+.thu-upload-file-selected .thu-upload-filename > span {
+  display: block;
+  color: var(--wb-muted);
+  font-size: 12px;
+}
+.thu-campus .thu-upload-draft,
+.thu-campus .thu-upload-review-file,
+.thu-campus .thu-upload-error { margin-top: 12px; }
+.thu-campus .thu-upload-draft {
+  padding-top: 10px;
+  border-top: 1px solid var(--wb-line);
+}
 .thu-upload-preview {
   min-height: 44px;
-  padding: 8px;
-  border: 1px solid var(--wb-line);
+  max-height: 180px;
+  padding: 12px;
+  overflow: auto;
   border-radius: 8px;
+  background: var(--wb-sidebar);
+  font-size: 13px;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-.thu-upload-filename { overflow-wrap: anywhere; }
+.thu-upload-status {
+  padding: 12px 14px;
+  border-radius: 9px;
+  background: var(--wb-selection);
+}
+.thu-upload-status:is([data-outcome="unknown"],[data-outcome="rejected"]) {
+  background: var(--wb-warning);
+}
 .thu-upload-error { color: var(--wb-error); }
 .thu-upload-actions {
   display: flex;
+  flex: none;
   flex-wrap: wrap;
   justify-content: flex-end;
   gap: 8px;
-  padding-top: 12px;
+  margin-top: 16px;
+  padding: 16px 0 0;
   border-top: 1px solid var(--wb-line);
+  font-size: 14px;
+}
+.thu-upload-actions:empty { display: none; }
+.thu-campus .thu-upload-actions button:is(.thu-outline,.thu-primary,.thu-link) {
+  min-height: 37px;
+  padding: 7px 10px;
+  font-size: 14px;
+}
+.thu-campus .thu-upload-actions button.thu-primary {
+  background: light-dark(var(--wb-accent),var(--wb-accent-text));
+  color: light-dark(var(--wb-on-accent),var(--wb-sidebar));
+  font-weight: 600;
+}
+.thu-campus .thu-upload-actions button.thu-primary:enabled:hover {
+  background: light-dark(var(--wb-accent-hover),color-mix(in srgb,var(--wb-accent-text) 88%,white));
+}
+@container (max-width: 480px) {
+  .thu-campus .wb-record-dialog[open]:has(.thu-upload-panel) { padding: 20px; }
+  .thu-upload-body textarea { height: 112px; min-height: 112px; }
 }
 @media (prefers-reduced-motion: no-preference) {
   .thu-campus .wb-record-dialog[open]:has(.thu-upload-panel[data-pointer]) {

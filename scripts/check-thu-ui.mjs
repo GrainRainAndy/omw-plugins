@@ -21,7 +21,7 @@ try{
       const term='2026-2027-1';
       const course='长中文课程名称'.repeat(12);
       let opens=[], reads=[], sends=[], favorite=new Set();
-      const courseRows=[{id:'c1',title:course,teacher:'教师一',pending:2,schedule:'星期一 1–2 节'}, {id:'c2',title:'第二门课',teacher:'教师二'}];
+      const courseRows=[{id:'c1',title:course,teacher:'教师一',pending:2,schedule:'星期一 1–2 节'}, {id:'c2',title:'第二门课',teacher:'教师二',pending:0}];
       const answer=(items)=>({items,next:null,access:'official'});
       const fail={error:'network'};
       const service={async call(_id,_version,method,args){
@@ -63,7 +63,7 @@ try{
         throw Error(label);
       }
       const buttons=()=>[...root.querySelectorAll('button')].filter(node=>node.getClientRects().length);
-      const button=(label)=>buttons().find(node=>node.textContent.trim()===label||node.getAttribute('aria-label')===label||node.matches('.thu-record-row')&&node.querySelector('strong')?.textContent===label);
+      const button=(label)=>buttons().find(node=>node.textContent.trim()===label||node.querySelector('.thu-navigation-label')?.textContent===label||node.getAttribute('aria-label')===label||node.matches('.thu-record-row')&&node.querySelector('strong')?.textContent===label);
       const text=(label)=>root.innerText.includes(label);
       const click=async(label)=>(await until(()=>button(label),'missing button '+label)).click();
       const search=()=>root.querySelector('input[type=search]');
@@ -88,6 +88,14 @@ try{
       (async()=>{
         await until(()=>text(course),'courses not loaded');
         check(['课程','作业','课件','通知','课表'].every(label=>root.querySelector('nav')?.innerText.includes(label)),'requires five navigation entries');
+        check(root.querySelector('[data-thu-view=assignments] .thu-nav-count')?.textContent==='2','school count has not reached navigation');
+        await click(course);
+        const summary=await until(()=>root.querySelector('.thu-course-summary [data-summary-item="assignments/a1"]'),'missing course task summary');
+        await until(()=>root.querySelector('.thu-course-summary [data-summary-item="files/f1"]'),'missing course file summary');
+        summary.click();
+        await until(()=>text('作业说明正文'),'course summary did not open assignment detail');
+        root.querySelector('.thu-detail-heading').dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
+        await until(()=>document.activeElement?.dataset.summaryItem==='assignments/a1','summary row focus did not restore');
         await click('课件');
         await until(()=>text('课件保留')&&text('课程实录')&&text('分类'),'files with partial category failure');
         const pick=root.querySelector('select[aria-label=课程]');

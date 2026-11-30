@@ -38,6 +38,7 @@ export default function AssignmentSubmission({services,selection,api,onRefresh,o
   const ids=[course.id,item.id];
   const assignmentKey=JSON.stringify(ids);
   const responseId=useId();
+  const attachmentId=useId();
   const draftsForView=drafts?.current;
   const [dialog,setDialog]=useState(null);
   const [attempt,setAttempt]=useState(null);
@@ -257,31 +258,43 @@ export default function AssignmentSubmission({services,selection,api,onRefresh,o
       <div ref={panel} className="thu-upload-panel" data-pointer={pointer||undefined} data-closing={closing||undefined}
         onKeyDown={event=>{if(event.key==='Escape'||event.key==='Enter'&&event.nativeEvent.isComposing)event.stopPropagation();}}>
         <div className="thu-upload-body">
-          <p className="thu-upload-assignment">{item.title}</p>
-          <p className="thu-hint">{course.title}{item.due&&` · 截止 ${item.due}（北京时间）`}</p>
+          <div className="thu-upload-context">
+            <strong>{item.title}</strong>
+            <p>{course.title}{item.due&&` · 截止 ${item.due}（北京时间）`}</p>
+          </div>
           {dialog==='loading'&&<p role="status">正在检查学校提交表单…</p>}
           {dialog==='blocked'&&<p ref={focus} tabIndex={-1} role="alert">{messages[error]??messages.unavailable}</p>}
           {dialog==='editor'&&<>
-            <label className="thu-upload-label" htmlFor={responseId}>作业正文</label>
-            <textarea ref={text} id={responseId} value={body} rows={6} spellCheck={false} aria-required={form.needsBody}
-              onChange={event=>{setBody(event.target.value);saveDraft(event.target.value,file);setError('');}}/>
-            {form.fileAvailable&&<div className="thu-upload-file">
-              <div><span className="thu-upload-label">附件</span>
-                <p className="thu-hint">单文件，上限 {fileSize(Math.min(form.maxBytes??limit,limit))}{form.accept.length?` · ${form.accept.join('、')}`:''}</p></div>
-              {file?<><span className="thu-upload-filename">{file.name} · {fileSize(file.size)}</span>
-                <button type="button" className="thu-link" onClick={remove}>移除新附件</button></>:
-                <button type="button" className="thu-outline" onClick={choose} disabled={choosing}>选择附件</button>}
-            </div>}
-            {!!form.previousAttachment&&!file&&<p className="thu-hint">保留学堂附件 {form.previousAttachment}</p>}
-            {draftsForView?.has(assignmentKey)&&<p className="thu-hint">正文草稿保留到此窗格关闭。{file&&' 附件暂存 30 分钟。'}</p>}
+            <div className="thu-upload-field">
+              <label className="thu-upload-label" htmlFor={responseId}>作业正文</label>
+              <textarea ref={text} id={responseId} value={body} rows={6} spellCheck={false} aria-required={form.needsBody}
+                placeholder="填写作答或提交说明…"
+                onChange={event=>{setBody(event.target.value);saveDraft(event.target.value,file);setError('');}}/>
+            </div>
+            {form.fileAvailable&&<section className="thu-upload-field" aria-labelledby={attachmentId}>
+              <h3 className="thu-upload-label" id={attachmentId}>作业附件</h3>
+              {file?<div className="thu-upload-file thu-upload-file-selected">
+                <span className="thu-upload-filename"><strong>{file.name}</strong><span>{fileSize(file.size)}</span></span>
+                <button type="button" className="thu-link" onClick={remove}>移除新附件</button>
+              </div>:<div className="thu-upload-file">
+                <button type="button" className="thu-outline" onClick={choose} disabled={choosing}>选择附件</button>
+                <span className="thu-upload-filename">{form.previousAttachment?`保留学堂附件 ${form.previousAttachment}`:'未选择附件'}</span>
+              </div>}
+              <p className="thu-hint">单文件，上限 {fileSize(Math.min(form.maxBytes??limit,limit))}{form.accept.length?` · ${form.accept.join('、')}`:''}</p>
+            </section>}
+            {!form.fileAvailable&&form.previousAttachment&&!file&&<p className="thu-hint">保留学堂附件 {form.previousAttachment}</p>}
+            {draftsForView?.has(assignmentKey)&&<p className="thu-hint thu-upload-draft">正文草稿保留到此窗格关闭。{file&&' 附件暂存 30 分钟。'}</p>}
           </>}
           {dialog==='review'&&<>
             <p ref={focus} tabIndex={-1}>{item.status==='submitted'?'本次提交将覆盖原正文。':'请核对下列内容，确认后将发送到网络学堂。'}</p>
-            <div className="thu-upload-preview">{body||'无正文'}</div>
-            <p className="thu-upload-filename">{file?`${file.name} · ${fileSize(file.size)}`:form.previousAttachment?`保留附件 ${form.previousAttachment}`:'无附件'}</p>
+            <div className="thu-upload-field">
+              <h3 className="thu-upload-label">本次正文</h3>
+              <div className="thu-upload-preview">{body||'无正文'}</div>
+            </div>
+            <p className="thu-upload-review-file">{file?`${file.name} · ${fileSize(file.size)}`:form.previousAttachment?`保留附件 ${form.previousAttachment}`:'无附件'}</p>
             {item.status==='submitted'&&file&&form.previousAttachment&&<p className="thu-hint">新附件将替换原附件。</p>}
           </>}
-          {inResult&&<div ref={focus} tabIndex={-1} role="status">
+          {inResult&&<div className="thu-upload-status" data-outcome={attempt?.outcome} ref={focus} tabIndex={-1} role="status">
             {attempt?.outcome==='sending'&&<p>等待学校响应和提交记录。关闭窗口后可继续查看任务。</p>}
             {attempt?.outcome==='unknown'&&<p>学校可能已经收到。请先核对提交记录。</p>}
             {attempt?.outcome==='accepted'&&<><p>{attempt.submittedAt?`提交于 ${attempt.submittedAt}（北京时间）`:'已找到对应的学校提交记录。'}</p>
@@ -291,7 +304,7 @@ export default function AssignmentSubmission({services,selection,api,onRefresh,o
           {error&&dialog!=='blocked'&&<p className="thu-upload-error" role="alert">{error==='selection'?'无法使用所选附件，请重新选择。':
             error==='unconfirmed'?'暂时未能确认学校记录。':messages[error]??messages.unavailable}</p>}
         </div>
-        <footer className="thu-upload-actions">
+        <div className="thu-upload-actions" role="group" aria-label="提交操作">
           {dialog==='editor'&&<>
             <button type="button" className="thu-outline" onClick={close} disabled={choosing||closing}>返回详情</button>
             <button type="button" className="thu-primary" onClick={review} disabled={choosing||closing}>核对提交</button>
@@ -310,7 +323,7 @@ export default function AssignmentSubmission({services,selection,api,onRefresh,o
             {canContinue&&['proxy','denied','no-form','rich'].includes(attempt.reason)&&<button type="button" className="thu-link" onClick={original} disabled={closing}>在学堂原页继续</button>}
             {canContinue&&<button type="button" className="thu-primary" onClick={prepare} disabled={closing}>重新核对</button>}
           </>}
-        </footer>
+        </div>
       </div>
     </RecordDialog>}
   </>;

@@ -1,6 +1,7 @@
 import {useEffect,useRef,useState} from 'react';
 import {assignmentPage,coursePage,fileDownload,filePage,submissionPage} from './urls.mjs';
 import {deadlineOrder,read,useData} from './campus-data.mjs';
+import {CampusIcon} from './campus-icons.jsx';
 
 export const sections={
   courses:'课程',assignments:'作业',files:'课件',notifications:'通知',meetings:'课表'
@@ -48,10 +49,21 @@ export const favoriteKey=(course,file)=>course+'/'+file;
 function Meta({children}){
   return <span className="thu-meta">{children}</span>;
 }
-function RecordRow({title,meta,tail,icon,onClick,active,kind,courseId}){
-  return <button type="button" className={'thu-record-row'+(kind?' thu-row-'+kind:'')} aria-expanded={active} data-course-id={courseId} onClick={onClick}>
+function CourseIcon(){
+  return <span className="thu-course-icon" aria-hidden="true"><CampusIcon kind="courses"/></span>;
+}
+function RecordRow({title,meta,tail,icon,onClick,active,kind,courseId,summaryId,marked}){
+  return <button type="button" className={'thu-record-row'+(kind?' thu-row-'+kind:'')} aria-expanded={active}
+    data-course-id={courseId} data-summary-item={summaryId} onClick={onClick}>
+    {kind==='course'&&<CourseIcon/>}
     {icon&&<span className="thu-file-icon" aria-hidden="true">{icon}</span>}
-    <span className="thu-record-copy"><strong>{title}</strong>{meta&&<Meta>{meta}</Meta>}</span>
+    <span className="thu-record-copy">
+      <span className="thu-record-title">
+        {marked?.unread&&<span className="thu-marked thu-mark-before">未读</span>}<strong>{title}</strong>
+        {marked?.important&&<span className="thu-marked thu-mark-after">重点</span>}
+      </span>
+      {meta&&<Meta>{meta}</Meta>}
+    </span>
     {tail&&<span className="thu-record-tail">{tail}</span>}
     <span className="thu-chevron" aria-hidden="true">›</span>
   </button>;
@@ -61,27 +73,42 @@ function Empty({label,clear}){
   return <div className="thu-empty"><p>{label}</p>{clear&&<button className="thu-link" onClick={clear}>清除筛选</button>}</div>;
 }
 
+function completedFiles(result){
+  return Array.isArray(result?.items)&&!result.error&&!result.limited&&result.next==null;
+}
 export function FilterBar({kind,courses,filters,change,reads,favoritesLoading}){
   const {course,query,status,category,unread,saved}=filters;
   const selected=reads?.values.get(course);
   const categories=selected?.categories?.items??[];
-  const hasUncategorized=selected?.result?.items?.some(file=>file.categoryId===null);
+  const files=selected?.result?.items??[];
+  const showCategoryCounts=completedFiles(selected?.result)&&!selected?.categories?.error&&
+    !reads.pending.has(course)&&files.every(item=>item.categoryId!==undefined);
+  const categoryCounts=new Map();
+  if(showCategoryCounts){
+    for(const item of files)categoryCounts.set(item.categoryId,(categoryCounts.get(item.categoryId)??0)+1);
+  }
+  const hasUncategorized=files.some(file=>file.categoryId===null);
   const existingCategory=category===''||hasUncategorized&&category==='uncategorized'||
     categories.some(item=>'category:'+item.id===category);
   return <>
     <div className="thu-filter-bar">
-      <input type="search" aria-label={'搜索'+sections[kind]} value={query}
-        placeholder={kind==='courses'?'课程名称或教师':'搜索'+sections[kind]}
-        onChange={event=>change({query:event.target.value})}/>
-      {kind!=='courses'&&<select aria-label="课程" value={course}
-        onChange={event=>change({course:event.target.value,category:''})}>
-        <option value="">全部课程</option>
-        {courses.map(item=><option value={item.id} key={item.id}>{item.title}</option>)}
-      </select>}
-      {(kind==='files'||kind==='notifications')&&<div className="thu-filter-toggles">
-        <label><input type="checkbox" checked={unread} onChange={event=>change({unread:event.target.checked})}/>仅未读</label>
-        {kind==='files'&&<label><input type="checkbox" checked={saved} disabled={favoritesLoading}
-          onChange={event=>change({saved:event.target.checked})}/>仅本地收藏</label>}
+      <label className="thu-search">
+        <CampusIcon kind="search"/>
+        <input type="search" aria-label={'搜索'+sections[kind]} value={query}
+          placeholder={kind==='courses'?'搜索课程或教师':'搜索标题或课程'}
+          onChange={event=>change({query:event.target.value})}/>
+      </label>
+      {kind!=='courses'&&<div className="thu-resource-filters">
+        <label className="thu-course-filter">课程 <select aria-label="课程" value={course}
+          onChange={event=>change({course:event.target.value,category:''})}>
+          <option value="">全部课程</option>
+          {courses.map(item=><option value={item.id} key={item.id}>{item.title}</option>)}
+        </select></label>
+        {(kind==='files'||kind==='notifications')&&<div className="thu-filter-toggles">
+          <label><input type="checkbox" checked={unread} onChange={event=>change({unread:event.target.checked})}/>仅未读</label>
+          {kind==='files'&&<label><input type="checkbox" checked={saved} disabled={favoritesLoading}
+            onChange={event=>change({saved:event.target.checked})}/>仅本地收藏</label>}
+        </div>}
       </div>}
     </div>
     {kind==='assignments'&&<div role="group" aria-label="作业状态" className="thu-segmented">
@@ -92,24 +119,30 @@ export function FilterBar({kind,courses,filters,change,reads,favoritesLoading}){
       (categories.length>0||hasUncategorized)&&<div className="thu-category-filter" role="group" aria-label="课件分类">
       <button type="button" aria-pressed={!existingCategory||category===''} onClick={()=>change({category:''})}>全部分类</button>
       {categories.map(item=><button type="button" key={item.id} aria-pressed={category==='category:'+item.id}
-        onClick={()=>change({category:'category:'+item.id})}>{item.title}</button>)}
+        aria-label={item.title} onClick={()=>change({category:'category:'+item.id})}>
+        {item.title}{showCategoryCounts&&<span className="thu-category-count" aria-hidden="true"> {categoryCounts.get(item.id)??0}</span>}
+      </button>)}
       {hasUncategorized&&<button type="button" aria-pressed={category==='uncategorized'}
         onClick={()=>change({category:'uncategorized'})}>未分类</button>}
     </div>}
   </>;
 }
 
-function CourseLinks({course,jump,pending,unreadFiles,unreadNotifications}){
-  return <div className="thu-course-links">
-    <button type="button" className="thu-link" aria-label={course.title+'的作业'} onClick={event=>jump('assignments',course,event.currentTarget)}>
-      作业{Number.isInteger(pending)&&pending>0&&<span className="thu-count" title={pending+' 项待交'}>{pending}</span>}
-    </button>
-    <button type="button" className="thu-link" aria-label={course.title+'的课件'} onClick={event=>jump('files',course,event.currentTarget)}>
-      课件{Number.isInteger(unreadFiles)&&unreadFiles>0&&<span className="thu-count" title={unreadFiles+' 份未读'}>{unreadFiles}</span>}
-    </button>
-    <button type="button" className="thu-link" aria-label={course.title+'的通知'} onClick={event=>jump('notifications',course,event.currentTarget)}>
-      通知{Number.isInteger(unreadNotifications)&&unreadNotifications>0&&<span className="thu-count" title={unreadNotifications+' 条未读'}>{unreadNotifications}</span>}
-    </button>
+function CourseLinks({course,jump,summary=false}){
+  const links=summary?[
+    ['assignments','全部作业'],['files','分类课件'],['notifications','课程通知']
+  ]:[
+    ['assignments',Number.isInteger(course.pending)?'待交 '+course.pending:'作业'],
+    ['files','课件',course.unreadFiles,'份未读'],
+    ['notifications','通知',course.unreadNotifications,'条未读']
+  ];
+  return <div className={summary?'thu-course-links thu-detail-tabs':'thu-course-links'}>
+    {links.map(([kind,label,count,unit])=><button type="button" key={kind} className="thu-link"
+      aria-label={course.title+'的'+(summary?label:sections[kind])+
+        (count>0?'，'+count+unit:!summary&&kind==='assignments'&&Number.isInteger(course.pending)?'，'+course.pending+'项待交':'')}
+      onClick={event=>jump(kind,course,event.currentTarget)}>
+      {label}{count>0&&<span className="thu-course-unread" title={count+' '+unit}>{count}</span>}
+    </button>)}
   </div>;
 }
 
@@ -123,8 +156,7 @@ export function CourseList({courses,access,query,selection,select,jump,clear}){
         {course.schedule&&<span>{course.schedule}</span>}
       </>} active={selection?.kind==='courses'&&selection.course.id===course.id}
       onClick={event=>select({kind:'courses',course,access},event.currentTarget)}/>
-      <CourseLinks course={course} jump={jump} pending={course.pending}
-        unreadFiles={course.unreadFiles} unreadNotifications={course.unreadNotifications}/>
+      <CourseLinks course={course} jump={jump}/>
     </li>)}
   </ul>;
 }
@@ -186,13 +218,16 @@ function FileList({courses,reads,filters,favorites,selection,select,categoryRead
     const categories=entry?.categories?.items??[];
     const categoryFiles=categoryRead?.data?.items;
     const hasCategoryFiles=categoryFiles&&(!categoryRead.data.error||categoryFiles.length>0);
-    const files=hasCategoryFiles?categoryFiles:entry?.result?.items??[];
+    const source=hasCategoryFiles?categoryRead.data:entry?.result;
+    const files=source?.items??[];
+    const complete=completedFiles(source)&&!categoryRead?.loading&&!categoryRead?.data?.error&&
+      (!reads.pending.has(course.id)||hasCategoryFiles);
     const groupsByCategory=new Map();
     const activeCategory=filters.category&&(!entry?.categories?.error||categories.length>0)?
       (filters.category==='uncategorized'?filters.category:
         categories.some(item=>'category:'+item.id===filters.category)?filters.category:''):'';
     const groupFor=(key,title)=>{
-      if(!groupsByCategory.has(key))groupsByCategory.set(key,{key:course.id+'/'+key,title,course,access:entry?.result?.access,items:[]});
+      if(!groupsByCategory.has(key))groupsByCategory.set(key,{key:course.id+'/'+key,title,course,access:source?.access,complete,items:[]});
       return groupsByCategory.get(key);
     };
     if(!filters.query.trim()&&!filters.unread&&!filters.saved){
@@ -213,16 +248,15 @@ function FileList({courses,reads,filters,favorites,selection,select,categoryRead
   if(!groups.length)return null;
   return <div className="thu-file-groups">{groups.map(group=><details key={group.key} className="thu-file-group" open>
     <summary><strong>{filters.course?group.title:group.course.title+' / '+group.title}</strong>
-      <span className="thu-meta">{group.items.length} 份</span>
+      {group.complete&&<span className="thu-meta">{group.items.length} 份</span>}
     </summary>
     {!group.items.length&&<p className="thu-empty thu-group-empty">
       {categoryRead?.loading?'正在读取此分类的课件…':
-        (categoryRead?.data?.error||!categoryRead?.data&&(reads.values.get(group.course.id)?.result?.error||reads.values.get(group.course.id)?.result?.limited))?
-          '此分类的课件暂未读全。':'此分类暂无课件。'}
+        group.complete?'此分类暂无课件。':'此分类的课件暂未读全。'}
     </p>}
     {!!group.items.length&&<ul className="thu-records">{group.items.map(item=><li className="thu-record" key={item.recordId??item.id}>
-      <RecordRow title={item.title} icon={item.format}
-        meta={<>{item.size&&<span>{item.size}</span>}{item.unread&&<span>未读</span>}{item.important&&<span>重点</span>}</>}
+      <RecordRow title={item.title} marked={item} icon={item.format} kind="file"
+        meta={item.size||undefined}
         tail={<DateValue value={item.date}/>}
         active={selection?.course.id===group.course.id&&(selection.item?.recordId??selection.item?.id)===(item.recordId??item.id)}
         onClick={event=>select({kind:'files',item,course:group.course,access:group.access},event.currentTarget)}/>
@@ -303,11 +337,18 @@ function DetailSection({title,children}){
   return <section className="thu-detail-section"><h3>{title}</h3>{children}</section>;
 }
 
+function attachmentFormat(title){
+  return /\.([A-Za-z0-9]{1,5})$/.exec(title)?.[1].toUpperCase();
+}
+
 function AttachmentList({files,onOpen,disabled}){
   if(!files?.length)return null;
   return <ul className="thu-records">{files.map(file=><li key={file.url} className="thu-record">
     <button type="button" className="thu-attachment-row" aria-label={'下载附件 '+file.title} disabled={disabled}
-      onClick={()=>onOpen(file.url)}><span>{file.title}</span><span className="thu-link" aria-hidden="true">下载</span></button>
+      onClick={()=>onOpen(file.url)}>
+      {attachmentFormat(file.title)&&<span className="thu-file-icon" aria-hidden="true">{attachmentFormat(file.title)}</span>}
+      <strong>{file.title}</strong><span className="thu-link" aria-hidden="true">下载</span>
+    </button>
   </li>)}</ul>;
 }
 
@@ -319,28 +360,92 @@ function DetailBody({description,hasMedia,limited}){
   </>;
 }
 
-function CourseDetail({course,access,api,revision,term,jump,onOpen,disabled}){
-  const [attempt,retry]=useState(0);
-  const {data,loading}=useData(api.services,'meetings',[course.id],`${revision}/${attempt}`,true);
+function SummaryState({records,method,retry,children}){
+  const loading=records.some(record=>record.loading);
+  const failed=records.find(record=>record.data?.error);
+  const hasItems=records.some(record=>record.data?.items?.length);
   return <>
-    <p className="thu-detail-subtitle">{[course.teacher,term].filter(Boolean).join('　')}</p>
-    <DetailSection title="上课安排">
-      {data?.error&&<Notice danger action={()=>retry(value=>value+1)}>{errorMessage(data,'meetings')}</Notice>}
-      {loading&&!data&&<p className="thu-progress" role="status">正在读取上课安排…</p>}
-      {!!data?.items?.length&&<ul className="thu-records thu-meeting-summary">{data.items.map((value,index)=><li key={index}>{value}</li>)}</ul>}
-      {data&&!data.error&&!data.items?.length&&<p className="thu-hint">暂无上课安排。</p>}
-    </DetailSection>
-    <DetailSection title="课程内容">
-      <CourseLinks course={course} jump={jump} pending={course.pending}
-        unreadFiles={course.unreadFiles} unreadNotifications={course.unreadNotifications}/>
-      <div className="thu-hint">
-        {Number.isInteger(course.pending)&&<p>{course.pending} 项作业待交</p>}
-        {Number.isInteger(course.unreadFiles)&&<p>{course.unreadFiles} 份课件未读</p>}
-        {Number.isInteger(course.unreadNotifications)&&<p>{course.unreadNotifications} 条通知未读</p>}
-      </div>
-    </DetailSection>
+    {loading&&!hasItems&&<p className="thu-progress" role="status">正在读取{sections[method]}…</p>}
+    {failed&&<Notice danger action={retry}>{errorMessage(failed.data,method)}{hasItems?' 已保留可用结果。':''}</Notice>}
+    {hasItems?children:!loading&&!failed&&<p className="thu-hint">暂无{sections[method]}。</p>}
+  </>;
+}
+
+function MeetingSummary({value}){
+  const day=dayPattern.exec(value)?.[0];
+  const schedule=day?value.slice(day.length).trim():value;
+  const split=/^([0-9]{1,2}[:：][0-9]{2}\s*[-–—~至]\s*[0-9]{1,2}[:：][0-9]{2})\s+(.+)$/.exec(schedule);
+  return <li>
+    {day&&<span className="thu-meeting-day">{day}</span>}
+    <div className="thu-meeting-time">
+      <strong>{split?.[1]??schedule??value}</strong>
+      {split&&<span>{split[2]}</span>}
+    </div>
+  </li>;
+}
+
+function CourseDetail({selection,course,access,api,revision,term,jump,onOpen,disabled,onSelectCourseItem}){
+  const [meetingAttempt,retryMeetings]=useState(0);
+  const [assignmentAttempt,retryAssignments]=useState(0);
+  const [fileAttempt,retryFiles]=useState(0);
+  const summaryRef=useRef(null);
+  const restored=useRef(false);
+  const meetings=useData(api.services,'meetings',[course.id,'0'],`${revision}/${meetingAttempt}`);
+  const open=useData(api.services,'assignments',[course.id,'open','0'],`${revision}/${assignmentAttempt}`);
+  const submitted=useData(api.services,'assignments',[course.id,'submitted','0'],`${revision}/${assignmentAttempt}`);
+  const graded=useData(api.services,'assignments',[course.id,'graded','0'],`${revision}/${assignmentAttempt}`);
+  const files=useData(api.services,'files',[course.id,'0'],`${revision}/${fileAttempt}`);
+  const assignments=[open,submitted,graded];
+  const assignmentRows=new Map();
+  for(const {data} of assignments){
+    for(const item of data?.items??[]){
+      if(!assignmentRows.has(item.id))assignmentRows.set(item.id,{item,access:data.access});
+    }
+  }
+  const fileRows=files.data?.items?.slice(0,4)??[];
+
+  useEffect(()=>{
+    if(restored.current||!selection.summaryFocus)return;
+    const target=Array.from(summaryRef.current?.querySelectorAll('[data-summary-item]')??[])
+      .find(node=>node.dataset.summaryItem===selection.summaryFocus);
+    if(!target)return;
+    restored.current=true;
+    if(selection.summaryScroll!=null)summaryRef.current.closest('.thu-detail-body').scrollTop=selection.summaryScroll;
+    target.focus({preventScroll:true});
+  },[selection.summaryFocus,selection.summaryScroll,open.data,submitted.data,graded.data,files.data]);
+
+  return <>
+    <CourseLinks course={course} jump={jump} summary/>
+    <p className="thu-detail-subtitle">{[course.teacher,term].filter(Boolean).join(' · ')}</p>
+    <div className="thu-course-summary" ref={summaryRef}>
+      <DetailSection title="上课安排">
+        <SummaryState records={[meetings]} method="meetings" retry={()=>retryMeetings(value=>value+1)}>
+          <ul className="thu-records thu-meeting-summary">{meetings.data?.items?.slice(0,4).map((value,index)=>
+            <MeetingSummary key={index} value={value}/>)}</ul>
+        </SummaryState>
+      </DetailSection>
+      <DetailSection title="作业">
+        <SummaryState records={assignments} method="assignments" retry={()=>retryAssignments(value=>value+1)}>
+          <ul className="thu-records">{[...assignmentRows.values()].slice(0,4).map(({item,access:itemAccess})=><li className="thu-record" key={item.id}>
+            <RecordRow title={item.title} summaryId={'assignments/'+item.id} kind="assignment"
+              meta={<DateValue value={item.due} prefix="截止"/>}
+              tail={item.status&&<span className={'thu-badge'+(item.status==='open'?' thu-badge-due':'')}>{statuses[item.status]}</span>}
+              onClick={event=>onSelectCourseItem({kind:'assignments',course,item,access:itemAccess},event.currentTarget)}/>
+          </li>)}</ul>
+        </SummaryState>
+      </DetailSection>
+      <DetailSection title="课件">
+        <SummaryState records={[files]} method="files" retry={()=>retryFiles(value=>value+1)}>
+          <ul className="thu-records">{fileRows.map(item=><li className="thu-record" key={item.recordId??item.id}>
+            <RecordRow title={item.title} marked={item} summaryId={'files/'+(item.recordId??item.id)} kind="file"
+              icon={item.format} meta={item.size||undefined} tail={<DateValue value={item.date}/>}
+              onClick={event=>onSelectCourseItem({kind:'files',course,item,access:files.data.access},event.currentTarget)}/>
+          </li>)}</ul>
+        </SummaryState>
+      </DetailSection>
+    </div>
     <div className="thu-detail-actions">
-      <button type="button" className="thu-outline" onClick={()=>onOpen(coursePage(course.id,access))} disabled={disabled}>在学堂打开课程</button>
+      <button type="button" className="thu-link" onClick={()=>onOpen(coursePage(course.id,access))} disabled={disabled}>在学堂打开课程 <span aria-hidden="true">↗</span></button>
     </div>
   </>;
 }
@@ -359,8 +464,10 @@ export function AssignmentDetail({selection,api,revision,onOpen,disabled,onRefre
     onRefresh(receipt);
   }
   return <>
-    <p className="thu-detail-subtitle">{course.title}</p>
-    <div className="thu-detail-meta"><span className="thu-badge">{statuses[item.status]}</span><DateValue value={item.due} prefix="截止"/></div>
+    <div className="thu-detail-meta thu-assignment-meta">
+      <span className={'thu-badge'+(item.status==='open'?' thu-badge-due':'')}>{statuses[item.status]}</span>
+      <DateValue value={item.due} prefix="截止"/>
+    </div>
     {loading&&!detail&&<p className="thu-progress" role="status">正在读取作业详情…</p>}
     {detail?.error&&<Notice danger action={()=>retry(value=>value+1)}>{errorMessage(detail,'assignmentDetail')}</Notice>}
     {detail&&!detail.error&&<>
@@ -395,7 +502,7 @@ export function AssignmentDetail({selection,api,revision,onOpen,disabled,onRefre
       {item.status==='open'&&!api.jobs?.submitUpload&&<button type="button" className="thu-outline" disabled={disabled}
         onClick={()=>onOpen(submissionPage(course.id,item.id,access))}>打开学堂提交页</button>}
       <button type="button" className="thu-link" disabled={disabled}
-        onClick={()=>onOpen(assignmentPage(course.id,item.id,access))}>在学堂查看原页</button>
+        onClick={()=>onOpen(assignmentPage(course.id,item.id,access))}>在学堂查看原页 <span aria-hidden="true">↗</span></button>
     </div>
   </>;
 }
@@ -404,8 +511,8 @@ function FileDetail({selection,onOpen,disabled,favorites,toggleFavorite}){
   const {course,item,access}=selection;
   const marked=favorites.has(favoriteKey(course.id,item.id));
   return <>
-    <p className="thu-detail-subtitle">{course.title}{item.categoryTitle&&' / '+item.categoryTitle}</p>
     <div className="thu-detail-meta">
+      {item.categoryTitle&&<span>{item.categoryTitle}</span>}
       {item.format&&<span>{item.format}</span>}
       {item.size&&<span>{item.size}</span>}
       <DateValue value={item.date}/>
@@ -438,7 +545,6 @@ function NotificationDetail({selection,api,onOpen,disabled,onRead}){
     }
   }
   return <>
-    <p className="thu-detail-subtitle">{course.title}</p>
     <div className="thu-detail-meta">
       {item.author&&<span>{item.author}</span>} <DateValue value={item.date}/>
       {item.unread&&<span className="thu-badge">未读</span>}
@@ -461,7 +567,7 @@ function NotificationDetail({selection,api,onOpen,disabled,onRead}){
   </>;
 }
 
-export function Details({selection,close,parent,onBackToCourse,...props}){
+export function Details({selection,close,parent,onBackToCourse,summaryChild,...props}){
   const heading=useRef(null);
   useEffect(()=>{heading.current?.focus({preventScroll:true});},[]);
   const title=selection.kind==='courses'?selection.course.title:selection.item.title;
@@ -469,17 +575,19 @@ export function Details({selection,close,parent,onBackToCourse,...props}){
   return <section className="thu-detail" aria-label={sections[selection.kind]+'详情'} onKeyDown={event=>{
     if(event.key==='Escape'&&!event.nativeEvent.isComposing&&!event.defaultPrevented){
       event.stopPropagation();
-      close();
+      if(summaryChild)onBackToCourse();
+      else close();
     }
   }}>
     <div className="thu-detail-top">
       {parent&&<button type="button" className="thu-link thu-back-to-course" onClick={onBackToCourse}>‹ 返回课程</button>}
-      <button type="button" className="thu-link thu-close-detail" onClick={close}>
-        <span className="thu-narrow-back">‹ 返回{sections[selection.kind]}</span>
-        <span className="thu-wide-close">关闭详情</span>
+      <button type="button" className="thu-link thu-close-detail thu-narrow-back" onClick={summaryChild?onBackToCourse:close}>
+        ‹ 返回{summaryChild?'课程':sections[selection.kind]}
       </button>
+      <button type="button" className="thu-link thu-close-detail thu-wide-close" onClick={close}>关闭详情</button>
     </div>
     <div className="thu-detail-body">
+      {selection.kind!=='courses'&&<p className="thu-detail-kicker">{selection.course.title}</p>}
       <h2 className="thu-detail-heading" tabIndex={-1} ref={heading}>{title}</h2>
       <Body selection={selection} course={selection.course} access={selection.access} {...props}/>
     </div>

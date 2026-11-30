@@ -1,13 +1,16 @@
 import {useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {RecordDialog} from '@omw/ui-kit';
 import AssignmentSubmission from './assignment-submission.jsx';
+import {CampusIcon} from './campus-icons.jsx';
 import {learnLogin,service,version,vpn,wrapped} from './urls.mjs';
 import {read,readPages,useCourseReads,useData} from './campus-data.mjs';
 import {CourseList,CourseResults,Details,FilterBar,Notice,authError,errorMessage,sections} from './read-views.jsx';
 import './view.css';
+import './view-chrome.css';
 
 const changes=new EventTarget();
 const noCourses=[];
+const listHeadings={courses:'本学期课程',assignments:'全部作业',files:'课程资料',notifications:'课程通知',meetings:'上课安排'};
 const initialFilters={query:'',course:'',status:'open',category:'',unread:false,saved:false};
 const termTypes={'1':'秋季','2':'春季','3':'夏季'};
 function termLabel(term){
@@ -102,6 +105,9 @@ function SemesterView({term,data,loading,termError,emptyTerms,paused,revision,ap
   const collectionTitle=useRef(null);
   const pendingFocus=useRef(null);
   const courses=data?.items??noCourses;
+  const pendingCount=!loading&&!data?.error&&!data?.limited&&data?.items&&
+    courses.every(course=>Number.isSafeInteger(course.pending)&&course.pending>=0)?
+    courses.reduce((total,course)=>total+course.pending,0):null;
   const filters=filtersByView[kind]??initialFilters;
   const scoped=filters.course?courses.filter(course=>course.id===filters.course):courses;
   const reads=useCourseReads(api.services,kind==='courses'?noCourses:scoped,kind,filters.status,revision);
@@ -109,7 +115,7 @@ function SemesterView({term,data,loading,termError,emptyTerms,paused,revision,ap
   const selectedCategory=useData(api.services,categoryId?'categoryFiles':null,[filters.course,categoryId],
     `${revision}/${categoryAttempt}`,true);
   const categoryRead=categoryId?{...selectedCategory,retry:()=>retryCategory(value=>value+1)}:null;
-  const favorites=useFavorites(api.services,courses,kind==='files',revision);
+  const favorites=useFavorites(api.services,courses,kind==='files'||selected?.kind==='files',revision);
   const enrollment=useRef(noCourses);
   enrollment.current=courses;
   useEffect(()=>{
@@ -146,6 +152,12 @@ function SemesterView({term,data,loading,termError,emptyTerms,paused,revision,ap
     rowRef.current={node:row,scroll:collection.current?.scrollTop??0};
     setSelected(selection);
   }
+  function selectCourseItem(selection,row){
+    if(selected?.kind!=='courses')return;
+    setParent({...selected,focusTarget:rowRef.current?.node,scroll:rowRef.current?.scroll,summaryChild:true,
+      summaryFocus:row.dataset.summaryItem,summaryScroll:row.closest('.thu-detail-body')?.scrollTop});
+    setSelected(selection);
+  }
   function closeDetails(){
     const previous=rowRef.current;
     rowRef.current=null;
@@ -174,7 +186,8 @@ function SemesterView({term,data,loading,termError,emptyTerms,paused,revision,ap
     if(!parent)return;
     rowRef.current={node:parent.focusTarget,scroll:parent.scroll};
     setKind('courses');
-    setSelected(parent);
+    const {kind,course,access,summaryFocus,summaryScroll}=parent;
+    setSelected({kind,course,access,summaryFocus,summaryScroll});
     setParent(null);
   }
   async function toggleFavorite(course,file,saved){
@@ -203,15 +216,21 @@ function SemesterView({term,data,loading,termError,emptyTerms,paused,revision,ap
   return <>
     <header className="thu-app-header">
       <div className="thu-navigation">
-        <h2>清华大学</h2>
-        <nav aria-label="学堂导航">{Object.entries(sections).map(([id,label])=><button type="button" key={id}
-          aria-current={kind===id?'page':undefined} onClick={()=>navigate(id)}>{label}</button>)}</nav>
+        <div className="thu-brand"><span className="thu-seal" aria-hidden="true">清</span><h2>清华大学</h2></div>
+        <nav aria-label="学堂导航">{Object.entries(sections).map(([id,label])=>{
+          const count=id==='assignments'?pendingCount:null;
+          return <button type="button" key={id} data-thu-view={id} aria-current={kind===id?'page':undefined}
+            aria-label={count===null?label:`${label}，${count} 项待交`} onClick={()=>navigate(id)}>
+            <CampusIcon kind={id}/><span className="thu-navigation-label">{label}</span>
+            {count!==null&&<span className="thu-nav-count" aria-hidden="true">{count}</span>}
+          </button>;
+        })}</nav>
       </div>
       {header}
     </header>
     <div className={'thu-workspace'+(selected?' thu-has-detail':'')}>
       <section className="thu-collection" ref={collection} aria-label={sections[kind]}>
-        <h2 className="thu-list-heading" ref={collectionTitle} tabIndex={-1}>{sections[kind]}</h2>
+        <h2 className="thu-list-heading" ref={collectionTitle} tabIndex={-1}>{listHeadings[kind]}</h2>
         {emptyTerms&&<p className="thu-empty">网络学堂暂无可查看的学期。</p>}
         {paused&&<Notice action={event=>onConnect(null,event.currentTarget)} label="连接与同步">本机登录已清除。</Notice>}
         {problem&&<Notice danger action={authError(problem)?event=>onConnect(problem,event.currentTarget):onRefresh}
@@ -230,7 +249,7 @@ function SemesterView({term,data,loading,termError,emptyTerms,paused,revision,ap
         </>}
       </section>
       {detail&&<Details key={detailKey} selection={detail} close={closeDetails} parent={parent} onBackToCourse={backToCourse}
-        api={api} term={term&&termLabel(term)} revision={revision} disabled={disabled||favoriteBusy}
+        api={api} term={term&&termLabel(term)} revision={revision} onSelectCourseItem={selectCourseItem} summaryChild={!!parent?.summaryChild} disabled={disabled||favoriteBusy}
         onOpen={onOpen} onRefresh={refreshDetail} jump={jump} onRead={reads.retry}
         favorites={favorites.values} toggleFavorite={favorites.error||favorites.loading?null:toggleFavorite} Submission={AssignmentSubmission} drafts={drafts}/>}
     </div>
@@ -322,12 +341,12 @@ export default function CampusView(api){
   const openConnection=(result,trigger)=>webSession&&setConnection({reason:result?.error?result:null,trigger});
 
   const toolbar=<div className="thu-toolbar">
-    {activeTerm&&<select value={activeTerm} aria-label="学期" ref={termControl} onChange={event=>{
+    {activeTerm&&<label className="thu-term">学期<select value={activeTerm} aria-label="学期" ref={termControl} onChange={event=>{
       focusTerm.current=true;
       setTerm(event.target.value);
     }}>
       {terms.data.items.map(item=><option key={item} value={item}>{termLabel(item)}</option>)}
-    </select>}
+    </select></label>}
     {webSession&&<div className="thu-header-actions">
       <button type="button" className="thu-outline" onClick={recheck} disabled={!!action}>刷新</button>
       <button type="button" className="thu-link" ref={connectButton} aria-haspopup="dialog" onClick={event=>openConnection(null,event.currentTarget)}>连接与同步</button>
@@ -348,7 +367,8 @@ export default function CampusView(api){
         changes.dispatchEvent(new Event('clear'));
         closeConnection();
       })}/>}
-    {toast&&!connection&&<p key={toast.id} className={'thu-toast'+(toast.error?' thu-toast-error':'')}
-      data-motion={toast.pointer?(toast.exiting?'exit':'enter'):undefined} role="status">{toast.text}</p>}
+    <p className={'thu-toast'+(toast?.error?' thu-toast-error':'')}
+      data-visible={toast&&!toast.exiting&&!connection?true:undefined}
+      data-motion={toast?.pointer?'pointer':undefined} role="status">{connection?'':toast?.text}</p>
   </div>;
 }

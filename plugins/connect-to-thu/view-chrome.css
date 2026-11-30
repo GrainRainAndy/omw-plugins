@@ -1,0 +1,113 @@
+.thu-campus { --thu-plum: light-dark(#763b87,#d1a0e1); }
+.thu-app-header { border-bottom: 1px solid var(--wb-line); }
+.thu-navigation,.thu-toolbar,.thu-header-actions { display: flex; align-items: center; min-width: 0; gap: 8px; }
+.thu-navigation,.thu-toolbar { padding-inline: 16px; }
+.thu-navigation { min-height: 59px; gap: 28px; flex-wrap: nowrap; }
+.thu-brand { flex: none; display: flex; align-items: center; gap: 10px; }
+.thu-navigation .thu-brand h2 { font-size: 16px; font-weight: 650; letter-spacing: normal; }
+.thu-seal {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+  color: var(--thu-plum);
+  font: 600 19px Georgia,serif;
+}
+.thu-navigation nav { display: flex; flex: 0 1 auto; align-self: stretch; min-width: 0; gap: 16px; padding-top: 8px; }
+.thu-campus .thu-navigation nav button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 51px;
+  width: auto;
+  border-radius: 0;
+  padding: 6px 8px;
+  border-bottom: 2px solid transparent;
+  color: var(--wb-text);
+  font-size: 14px;
+  white-space: nowrap;
+}
+.thu-campus .thu-navigation nav button[aria-current="page"] { border-bottom-color: var(--wb-accent-text); color: var(--wb-accent-text); background: transparent; font-weight: 650; }
+.thu-navigation nav button svg { width: 18px; height: 18px; flex: none; }
+.thu-nav-count {
+  padding: 0 6px;
+  border-radius: 5px;
+  background: var(--wb-selection);
+  color: var(--wb-text);
+  font-size: 12px;
+  line-height: 18px;
+  font-variant-numeric: tabular-nums;
+}
+.thu-toolbar { min-height: 50px; padding-block: 6px; border-top: 1px solid var(--wb-line); background: var(--wb-subtle); }
+.thu-toolbar:empty { display: none; }
+.thu-term {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--wb-muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.thu-campus .thu-term select {
+  min-height: 24px;
+  padding: 3px 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-overflow: ellipsis;
+}
+.thu-header-actions { flex: none; margin-inline-start: auto; }
+.thu-campus .thu-header-actions button { min-height: 36px; font-size: 13px; white-space: nowrap; }
+.thu-campus .thu-header-actions .thu-outline { background: var(--wb-surface); }
+.thu-campus .thu-header-actions .thu-link { padding-inline: 0; }
+
+.thu-campus .thu-toast {
+  position: absolute;
+  z-index: 2;
+  bottom: 14px;
+  left: 50%;
+  max-width: calc(100% - 20px);
+  width: max-content;
+  padding: 8px 13px;
+  border-radius: 8px;
+  background: var(--wb-text);
+  color: var(--wb-surface);
+  box-shadow: var(--wb-shadow);
+  pointer-events: none;
+  opacity: 0;
+  transform: translate(-50%,8px);
+}
+.thu-campus .thu-toast-error { background: var(--wb-error-surface); color: var(--wb-error); }
+.thu-campus .thu-toast[data-visible] { opacity: 1; transform: translateX(-50%); }
+.thu-campus .thu-toast[data-motion="pointer"] { transition: opacity 120ms var(--wb-ease-out),transform 120ms var(--wb-ease-out); }
+.thu-campus .thu-toast[data-motion="pointer"][data-visible] { transition-duration: 160ms; }
+@media (prefers-reduced-motion: reduce) {
+  .thu-campus .thu-toast,.thu-campus .thu-toast[data-visible] { transform: translateX(-50%); }
+  .thu-campus .thu-toast[data-motion="pointer"] { transition: opacity 120ms var(--wb-ease-out); }
+}
+@container (min-width: 1000px) {
+  .thu-navigation,.thu-toolbar { padding-inline: 28px; }
+}
+@container (max-width: 1000px) {
+  .thu-navigation nav { gap: 8px; }
+}
+@container (max-width: 760px) {
+  .thu-brand { display: none; }
+  .thu-navigation nav { width: 100%; justify-content: space-between; gap: 4px; }
+}
+@container (max-width: 480px) {
+  .thu-navigation { min-height: 57px; }
+  .thu-campus .thu-navigation nav button { min-height: 49px; gap: 8px; padding-inline: 5px; font-size: 13px; }
+  .thu-navigation nav button svg { display: none; }
+  .thu-toolbar { min-height: 48px; }
+  .thu-campus .thu-header-actions button { min-height: 34px; font-size: 12px; }
+}
+@container (max-width: 275px) {
+  .thu-navigation,.thu-toolbar { padding-inline: 8px; }
+  .thu-campus .thu-navigation nav button { padding-inline: 2px; gap: 3px; }
+  .thu-nav-count { padding-inline: 4px; }
+  .thu-header-actions { gap: 4px; }
+}

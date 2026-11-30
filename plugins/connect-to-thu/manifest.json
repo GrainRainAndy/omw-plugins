@@ -4,7 +4,7 @@
   "id": "personal.connect-to-thu",
   "name": "清华校园",
   "description": "通过清华 WebVPN 使用网络学堂的课程、作业、课件、通知和上课安排。",
-  "version": "0.1.7",
+  "version": "0.1.8",
   "publisher": "GrainRainAndy",
   "hostApi": "^1.3.0",
   "uiRuntime": "^1.0.0",
